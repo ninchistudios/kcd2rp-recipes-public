@@ -37,9 +37,10 @@ The program takes one optional command:
 | `serve` | Serves the planner without fetching or opening the browser. |
 
 Flags given with no command go to `start`, e.g.
-`kcd2rp-recipes -addr 127.0.0.1:8770`. `-addr` must be a loopback address
-(`127.0.0.1` or `localhost`): the planner has no login, so it refuses to
-listen where the network could reach it.
+`kcd2rp-recipes -addr 127.0.0.1:8770`. `-addr` must be `localhost`,
+`127.0.0.1` or `[::1]` with a port, the hosts the server answers to: the
+planner has no login, so it refuses to listen where the network could
+reach it.
 
 The data folder defaults to `data` beside the program, whatever folder it's
 started from. Under `go run` it's `data` in the current folder. `-data`

@@ -69,7 +69,8 @@ function take(pool, k, want) {
   return n;
 }
 
-// expand works out a plan: targets is [{key, qty}] of items to craft.
+// expand works out a plan: targets is [{key, qty}] of items to craft, each
+// with an optional recipe id that overrides the choice for that target only.
 //
 // Each node first uses spare output of earlier batches in the plan (making 3
 // when 2 are needed leaves 1), then the user's stock, both shared across the
@@ -85,7 +86,7 @@ export function expand(idx, targets, { levels = {}, stock = {}, choices = {} } =
   let fee = 0;
   let time = 0;
 
-  function visit(itemKey, need, path, isTarget) {
+  function visit(itemKey, need, path, isTarget, recipeID) {
     const item = idx.items.get(itemKey);
     const node = {
       key: itemKey,
@@ -113,6 +114,8 @@ export function expand(idx, targets, { levels = {}, stock = {}, choices = {} } =
     }
     if (path.has(itemKey)) {
       node.cycle = true;
+    } else if (recipeID && node.options.some((r) => r.id === recipeID)) {
+      node.choice = recipeID;
     } else if (node.options.length) {
       node.choice = choiceFor(idx, itemKey, levels, choices, isTarget);
     }
@@ -140,7 +143,7 @@ export function expand(idx, targets, { levels = {}, stock = {}, choices = {} } =
 
   const roots = targets
     .filter((t) => t.qty > 0)
-    .map((t) => visit(t.key, t.qty, new Set(), true));
+    .map((t) => visit(t.key, t.qty, new Set(), true, t.recipe));
 
   for (const [k, n] of spare) if (n <= 0) spare.delete(k);
   return { roots, buy, crafts, fee, time, spare, usedStock };
@@ -510,17 +513,10 @@ export function quote(idx, cands, { levels = {}, choices = {}, sources = {}, mar
     items.set(k, it);
     byRecipe.set(r.id, (byRecipe.get(r.id) || 0) + c.qty);
   }
-  // Each recipe is expanded on its own, so two recipes for one item (say a
-  // hunting sword and its recipe 2) each keep their own inputs.
-  const buy = new Map();
-  let fee = 0;
-  for (const [id, qty] of byRecipe) {
-    const r = idx.recipes.get(id);
-    const p = expand(idx, [{ key: key(r.item), qty }], { levels, choices: { ...choices, [key(r.item)]: id } });
-    for (const [k, n] of p.buy) buy.set(k, (buy.get(k) || 0) + n);
-    fee += p.fee;
-  }
-  const p = { buy, fee };
+  // One plan for the whole quote, so wares sharing a part share its
+  // batches; each target keeps its own recipe, so two recipes for one item
+  // (say a hunting sword and its recipe 2) each keep their own inputs.
+  const p = expand(idx, [...byRecipe].map(([id, qty]) => ({ key: key(idx.recipes.get(id).item), qty, recipe: id })), { levels, choices });
   const bom = [...p.buy].map(([k, n]) => {
     const each = sources[k]?.[field] > 0 ? sources[k][field] : 0;
     return { key: k, name: idx.items.get(k)?.name ?? k, qty: n, each, gr: each * n };

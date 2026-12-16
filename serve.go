@@ -36,14 +36,16 @@ func listenLocal(addr string) (net.Listener, error) {
 	return net.Listen("tcp", addr)
 }
 
-// checkLocal accepts only loopback addresses, such as 127.0.0.1:8765.
+// checkLocal accepts only the hosts the server answers to (localhost,
+// 127.0.0.1, ::1), so it listens nowhere the network could reach and never
+// where its own pages would be refused.
 func checkLocal(addr string) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return fmt.Errorf("address %q: %w", addr, err)
 	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return fmt.Errorf("address %q isn't on this computer only: use 127.0.0.1:<port>", addr)
+	if !web.IsLocalHost(host) {
+		return fmt.Errorf("address %q: use localhost, 127.0.0.1 or [::1] with a port, e.g. 127.0.0.1:8770, so only this computer can reach the planner", addr)
 	}
 	return nil
 }

@@ -96,6 +96,15 @@ func TestParseRejectsUnknownMarkup(t *testing.T) {
 	if _, err := Parse(page); err == nil {
 		t.Error("want an error for a craft heading that doesn't parse")
 	}
+	// A table or row the parser skips leaves pieces unread.
+	page = strings.Replace(string(b), "<table>", `<table class="x">`, 1)
+	if _, err := Parse(page); err == nil {
+		t.Error("want an error for a table that doesn't parse")
+	}
+	page = strings.Replace(string(b), "<p>Its parts:", `<p class="x">Its parts:`, 1)
+	if _, err := Parse(page); err == nil {
+		t.Error("want an error for a parts line that doesn't parse")
+	}
 }
 
 func TestItemOf(t *testing.T) {

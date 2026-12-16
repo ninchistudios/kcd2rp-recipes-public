@@ -102,6 +102,27 @@ test("quote: two recipes for one item each keep their own inputs", () => {
   assert.equal(q.bench, 2 * 2 + 3 * 5);
 });
 
+test("quote: wares sharing a part share its batches", () => {
+  const rs = [
+    R("carpentry/plank", "carpentry", 1, "Plank", [[3, "Logs"]], 1, 2),
+    R("carpentry/box", "carpentry", 1, "Box", [[1, "Plank"]], 2),
+    R("carpentry/stand", "carpentry", 1, "Stand", [[1, "Plank"]], 3),
+  ];
+  const its = [
+    { key: "plank", name: "Plank", makes: ["carpentry/plank"], usedIn: ["carpentry/box", "carpentry/stand"], raw: false },
+    { key: "box", name: "Box", makes: ["carpentry/box"], usedIn: [], raw: false },
+    { key: "stand", name: "Stand", makes: ["carpentry/stand"], usedIn: [], raw: false },
+    { key: "logs", name: "Logs", makes: [], usedIn: ["carpentry/plank"], raw: true },
+  ];
+  const q = quote(index({ recipes: rs, items: its, crafts: [] }), [
+    { recipe: "carpentry/box", qty: 1 },
+    { recipe: "carpentry/stand", qty: 1 },
+  ], { sources: { logs: { market: 6 } } });
+  // One plank batch (two planks) serves both: 3 logs, not 6.
+  assert.deepEqual(q.bom.map((b) => [b.qty, b.name]), [[3, "Logs"]]);
+  assert.equal(q.bench, 2 + 3 + 1);
+});
+
 test("quote guard: wares need a market price, materials their basis's price", () => {
   const sources = { logs: { market: 6 }, "pine resin": { buy: 8 }, hides: { sell: 3 } };
   const cowhide = [{ recipe: "carpentry/cowhide", qty: 1 }];

@@ -280,7 +280,11 @@ function h(tag, props, ...kids) {
     if (v == null || v === false) continue;
     if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "class") el.className = v;
-    else if (k === "value") el.value = v;
+    else if (k === "value") {
+      // defaultValue too, so render() can tell typing from what was drawn.
+      if ("defaultValue" in el) el.defaultValue = v;
+      el.value = v;
+    }
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const kid of kids.flat(Infinity)) {
@@ -597,18 +601,36 @@ function payFor() {
 
 // logBoard keeps a card's board figures in data/commissions.json, so the
 // estimates learn from them even after the card is removed.
-async function logBoard(c) {
+function logBoard(c) {
   const r = idx.recipes.get(c.recipe);
   if (!r) return;
-  try {
-    setBoardLog(await api("POST", "/api/commissions", {
-      id: c.id, recipe: c.recipe, qty: c.qty, pay: c.pay || 0, boardXP: c.boardXP || 0, bonus: c.bonus || 0,
-      atLevel: state.levels[r.craft] || r.level,
-    }));
+  // A copy taken now: later edits to the card are saves of their own.
+  return postBoard({
+    id: c.id, recipe: c.recipe, qty: c.qty, pay: c.pay || 0, boardXP: c.boardXP || 0, bonus: c.bonus || 0,
+    atLevel: state.levels[r.craft] || r.level,
+  });
+}
+
+// postBoard sends a change to the commission log. Like putTrip, saves go one
+// at a time, and the server's log replaces the page's only once none are
+// waiting, so an earlier reply never undoes a later edit.
+let boardQueue = Promise.resolve();
+let boardsPending = 0;
+function postBoard(body) {
+  boardsPending++;
+  boardQueue = boardQueue.then(async () => {
+    let data = null;
+    try {
+      data = await api("POST", "/api/commissions", body);
+    } catch (e) {
+      console.warn("Couldn't log the commission:", e.message);
+    }
+    if (--boardsPending === 0) {
+      try { setBoardLog(data || await api("GET", "/api/commissions")); } catch { /* keep the page's copy */ }
+    }
     setTimeout(render);
-  } catch (e) {
-    console.warn("Couldn't log the commission:", e.message);
-  }
+  });
+  return boardQueue;
 }
 
 // ---------- gathering trips API ----------
@@ -752,7 +774,15 @@ function viewHome() {
 
 function viewItem(k) {
   const it = idx.items.get(k);
-  if (!it) return [h("h2", null, "Unknown item"), h("p", null, k)];
+  if (!it) {
+    // An item only a removed recipe made: show the removed recipe, nothing more.
+    const gone = idx.view.removed.filter((r) => key(r.item) === k);
+    if (gone.length) {
+      return [h("h2", null, gone[0].item), h("p", { class: "muted" }, "Only a removed recipe makes this item."),
+        ...gone.map((r) => recipeCard(r, { removed: true }))];
+    }
+    return [h("h2", null, "Unknown item"), h("p", null, k)];
+  }
   const rs = recipesFor(idx, k);
   const removed = idx.view.removed.filter((r) => key(r.item) === k);
   const qty = h("input", { type: "number", min: 1, step: 1, inputmode: "numeric", class: "num", value: 1, onfocus: (e) => e.target.select() });
@@ -913,7 +943,9 @@ function treeNode(n, path) {
   const kids = n.children.length > 0;
   const isOpen = kids && (open.has(path) || (n.target && !open.has(path + "!")));
   const toggle = () => {
-    if (n.target) { if (isOpen) open.add(path + "!"); else open.delete(path + "!"); }
+    // A target starts open: "!" marks it collapsed. Expand all may also have
+    // opened it explicitly, so collapsing clears that too.
+    if (n.target) { if (isOpen) { open.add(path + "!"); open.delete(path); } else open.delete(path + "!"); }
     else if (isOpen) open.delete(path); else open.add(path);
     render();
   };
@@ -1819,7 +1851,7 @@ function viewFlags() {
       return h("li", { class: "item-row" },
         h("span", null, r ? itemLink(key(r.item), r.name) : b.recipe, ` ×${b.qty}`, h("span", { class: "muted" }, r ? ` ${craftName(r.craft)} ${b.atLevel}` : "")),
         h("span", { class: "row-meta" }, `${fmt(b.pay)} gr. · ${fmt(b.boardXP)} XP · +${fmt(b.bonus * 100)}%`, h("span", { class: "muted" }, ` ${b.date}`),
-          h("button", { class: "link", title: "Forget this board", onclick: () => api("POST", "/api/commissions", { id: b.id }).then((d) => { setBoardLog(d); render(); }) }, "✕")));
+          h("button", { class: "link", title: "Forget this board", onclick: () => postBoard({ id: b.id }) }, "✕")));
     })) : h("p", { class: "muted" }, "None yet. Pay and board XP typed into a commission card are kept here."),
     v.problems.length ? [h("h3", null, "Correction problems"), h("ul", { class: "list" }, v.problems.map((p) => h("li", { class: "problem" }, p)))] : null,
     h("h3", null, `Corrections in effect (${corrected.length + v.removed.length})`),
@@ -1862,14 +1894,26 @@ function render() {
     a.classList.toggle("on", a.dataset.route === (route === "quote" ? "commissions" : route));
   }
   const y = window.scrollY;
-  const focused = document.activeElement?.dataset?.focus; // a field to keep focus on
+  const active = document.activeElement;
+  const focused = active?.dataset?.focus; // a field to keep focus on
+  // Typing not yet committed (a field saves on change): a redraw from a
+  // background save mustn't throw it away.
+  const typing = focused && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") && active.value !== active.defaultValue
+    ? { value: active.value, start: active.selectionStart, end: active.selectionEnd } : null;
+  const sameView = render.lastHash === location.hash;
   $("main").replaceChildren(...[(views[route] || views[""])()].flat(Infinity).filter(Boolean));
-  if (render.lastHash === location.hash) window.scrollTo(0, y);
+  if (sameView) window.scrollTo(0, y);
   else window.scrollTo(0, 0);
   render.lastHash = location.hash;
   if (focused) {
     const el = document.querySelector(`[data-focus="${CSS.escape(focused)}"]`);
-    if (el) { el.focus({ preventScroll: true }); el.select?.(); }
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (typing && sameView) {
+        el.value = typing.value;
+        try { el.setSelectionRange(typing.start, typing.end); } catch { /* not a text field */ }
+      } else el.select?.();
+    }
   }
 }
 

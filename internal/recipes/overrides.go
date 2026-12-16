@@ -66,7 +66,7 @@ type Item struct {
 
 // Build applies the overrides to the wiki data and indexes the items.
 func Build(d *Data, ov *Overrides) (*View, error) {
-	v := &View{Source: d.Source, Fetched: d.Fetched, Crafts: d.Crafts, Removed: []ViewRecipe{}, Problems: []string{}}
+	v := &View{Source: d.Source, Fetched: d.Fetched, Crafts: d.Crafts, Recipes: []ViewRecipe{}, Removed: []ViewRecipe{}, Problems: []string{}}
 
 	byID := map[string]int{}
 	for i, r := range d.Recipes {

@@ -87,13 +87,22 @@ func localOnly(next http.Handler) http.Handler {
 		if err != nil {
 			host = r.Host
 		}
-		switch host {
-		case "localhost", "127.0.0.1", "::1", "[::1]":
+		if IsLocalHost(host) {
 			next.ServeHTTP(w, r)
-		default:
+		} else {
 			httpError(w, http.StatusForbidden, "local requests only")
 		}
 	})
+}
+
+// IsLocalHost reports whether host (without its port) is one the planner
+// answers to. The server must listen only on one of these, too.
+func IsLocalHost(host string) bool {
+	switch host {
+	case "localhost", "127.0.0.1", "::1", "[::1]":
+		return true
+	}
+	return false
 }
 
 func noCache(h http.Handler) http.Handler {

@@ -129,3 +129,14 @@ func TestRefusals(t *testing.T) {
 		t.Errorf("foreign host: %d", rec.Code)
 	}
 }
+
+func TestIsLocalHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"localhost": true, "127.0.0.1": true, "::1": true,
+		"127.0.0.2": false, "0.0.0.0": false, "": false, "192.168.1.5": false, "evil.example": false,
+	} {
+		if got := IsLocalHost(host); got != want {
+			t.Errorf("IsLocalHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}

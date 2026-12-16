@@ -65,6 +65,17 @@ func Parse(page string) (*Data, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", c.Name, err)
 		}
+		// Every piece the heading counts must have been read: a table or row
+		// the parser skipped would otherwise be lost without a word.
+		pieces := 0
+		for _, r := range rs {
+			if !r.Part {
+				pieces++
+			}
+		}
+		if pieces != c.Pieces {
+			return nil, fmt.Errorf("%s: read %d pieces but the heading says %d: the page's markup has changed", c.Name, pieces, c.Pieces)
+		}
 		for _, r := range rs {
 			// Two rows with one name in one craft would collide; keep both.
 			ids[r.ID]++
@@ -104,6 +115,8 @@ func parseSection(craft, body string) ([]Recipe, error) {
 			r.ID = craft + "/" + slug
 			out = append(out, r)
 		}
+	} else if strings.Contains(body, "Its parts:") {
+		return nil, fmt.Errorf("a parts line the parser can't read")
 	}
 
 	for _, t := range reTable.FindAllStringSubmatchIndex(body, -1) {
