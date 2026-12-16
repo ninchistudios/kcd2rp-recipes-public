@@ -101,6 +101,9 @@ func Build(d *Data, ov *Overrides) (*View, error) {
 			if r.ID == "" || r.Craft == "" || r.Item == "" || r.Level == 0 || r.Yield == 0 {
 				return nil, fmt.Errorf("%s: an added recipe needs id, craft, item, level and yield", label)
 			}
+			if err := checkRecipe(r); err != nil {
+				return nil, fmt.Errorf("%s: %w", label, err)
+			}
 			if _, clash := byID[r.ID]; clash {
 				v.Problems = append(v.Problems, label+": the wiki now has a recipe with this ID; check whether the override is still needed (not applied)")
 				continue
@@ -192,7 +195,36 @@ func applySet(r Recipe, set json.RawMessage) (Recipe, error) {
 			out.Item = ItemOf(out.Name)
 		}
 	}
+	if out.Inputs == nil {
+		out.Inputs = []Input{}
+	}
+	if err := checkRecipe(out); err != nil {
+		return r, fmt.Errorf("set: %w", err)
+	}
 	return out, nil
+}
+
+// checkRecipe rejects values the planner can't work with: it divides by the
+// yield and multiplies by the input quantities.
+func checkRecipe(r Recipe) error {
+	switch {
+	case r.Item == "":
+		return fmt.Errorf("item can't be empty")
+	case r.Level < 1:
+		return fmt.Errorf("level must be 1 or more, not %d", r.Level)
+	case r.Yield < 1:
+		return fmt.Errorf("yield must be 1 or more, not %d", r.Yield)
+	case r.Fee < 0:
+		return fmt.Errorf("fee can't be negative")
+	case r.Time < 0:
+		return fmt.Errorf("time can't be negative")
+	}
+	for _, in := range r.Inputs {
+		if in.Item == "" || in.Qty < 1 {
+			return fmt.Errorf("each input needs an item and a qty of 1 or more (got %q × %d)", in.Item, in.Qty)
+		}
+	}
+	return nil
 }
 
 func sameRecipe(a, b Recipe) bool {

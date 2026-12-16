@@ -25,6 +25,9 @@ func start(args []string) error {
 	open := fl.Bool("open", true, "open the browser")
 	_ = fl.Parse(args)
 
+	if err := checkLocal(*addr); err != nil {
+		return err
+	}
 	url := "http://" + *addr + "/"
 	fmt.Printf("Data folder: %s\n", *dataDir)
 
@@ -55,7 +58,7 @@ func start(args []string) error {
 
 // defaultDataDir is the "data" folder beside the program, so a double-click
 // finds it whatever folder it starts in. Under "go run" the program is built
-// in a temporary folder, so there it's "data" in the current folder.
+// in a throwaway folder, so there it's "data" in the current folder.
 func defaultDataDir() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -65,10 +68,17 @@ func defaultDataDir() string {
 		return "data"
 	}
 	dir := filepath.Dir(exe)
-	if tmp, err := filepath.EvalSymlinks(os.TempDir()); err == nil && strings.HasPrefix(dir, tmp) {
+	if isGoRunDir(dir) {
 		return "data"
 	}
 	return filepath.Join(dir, "data")
+}
+
+// isGoRunDir reports whether dir is where "go run" puts the program it
+// builds: <temp>/go-build<digits>/b001/exe.
+func isGoRunDir(dir string) bool {
+	return filepath.Base(dir) == "exe" &&
+		strings.HasPrefix(filepath.Base(filepath.Dir(filepath.Dir(dir))), "go-build")
 }
 
 func openBrowser(url string) {

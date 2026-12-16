@@ -20,11 +20,32 @@ func serve(args []string) error {
 	dataDir := fl.String("data", defaultDataDir(), "data directory")
 	_ = fl.Parse(args)
 
-	ln, err := net.Listen("tcp", *addr)
+	ln, err := listenLocal(*addr)
 	if err != nil {
 		return err
 	}
 	return serveOn(ln, *dataDir)
+}
+
+// listenLocal listens on addr, which must be on this computer only: the
+// planner has no login, so it must never be reachable from the network.
+func listenLocal(addr string) (net.Listener, error) {
+	if err := checkLocal(addr); err != nil {
+		return nil, err
+	}
+	return net.Listen("tcp", addr)
+}
+
+// checkLocal accepts only loopback addresses, such as 127.0.0.1:8765.
+func checkLocal(addr string) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("address %q: %w", addr, err)
+	}
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return fmt.Errorf("address %q isn't on this computer only: use 127.0.0.1:<port>", addr)
+	}
+	return nil
 }
 
 // serveOn serves the UI on ln until the program is stopped.

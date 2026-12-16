@@ -104,7 +104,8 @@ ways:
 - **Easiest:** stop the planner, delete `data\recipes.json`, and double-click
   the program. It fetches a fresh copy.
 - **With a report of what changed:** open a terminal in the program's folder
-  and run `kcd2rp-recipes update` (on Windows, `.\kcd2rp-recipes.exe update`).
+  and run `.\kcd2rp-recipes.exe update` on Windows, or `./kcd2rp-recipes update`
+  on macOS and Linux.
   It lists the recipes added, changed and removed since the last update.
 
 ## When the wiki and the game disagree

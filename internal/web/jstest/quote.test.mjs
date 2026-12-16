@@ -83,6 +83,25 @@ test("quote: the same ware twice is one line; parts are crafted, not bought", ()
   assert.deepEqual(q.missing, [{ key: "shelf", field: "market", ware: true }]);
 });
 
+test("quote: two recipes for one item each keep their own inputs", () => {
+  const rs = [
+    R("carpentry/stool", "carpentry", 1, "Stool", [[4, "Logs"]], 2),
+    { ...R("carpentry/stool-2", "carpentry", 1, "Stool", [[2, "Hides"]], 5), name: "Stool (recipe 2)" },
+  ];
+  const its = [
+    { key: "stool", name: "Stool", makes: ["carpentry/stool", "carpentry/stool-2"], usedIn: [], raw: false },
+    { key: "logs", name: "Logs", makes: [], usedIn: ["carpentry/stool"], raw: true },
+    { key: "hides", name: "Hides", makes: [], usedIn: ["carpentry/stool-2"], raw: true },
+  ];
+  const q = quote(index({ recipes: rs, items: its, crafts: [] }), [
+    { recipe: "carpentry/stool", qty: 2 },
+    { recipe: "carpentry/stool-2", qty: 3 },
+  ], { sources: { logs: { market: 6 }, hides: { market: 12 }, stool: { market: 50 } } });
+  assert.deepEqual(q.items.map((i) => [i.qty, i.name]), [[5, "Stool"]]);
+  assert.deepEqual(q.bom.map((b) => [b.qty, b.name]), [[8, "Logs"], [6, "Hides"]]);
+  assert.equal(q.bench, 2 * 2 + 3 * 5);
+});
+
 test("quote guard: wares need a market price, materials their basis's price", () => {
   const sources = { logs: { market: 6 }, "pine resin": { buy: 8 }, hides: { sell: 3 } };
   const cowhide = [{ recipe: "carpentry/cowhide", qty: 1 }];

@@ -14,6 +14,11 @@ import (
 // quietly wrong data.
 var (
 	reSection = regexp.MustCompile(`<h3 id='([a-z]+)'>([^<]+?)\s*<small>at (.+?) - (\d+) pieces</small></h3>`)
+	// Any heading with an id: each must be a craft heading reSection reads,
+	// or a craft whose heading changed would be merged into the one before.
+	// Scripts are left out: the page's own JavaScript writes headings too.
+	reAnyH3ID = regexp.MustCompile(`<h3\s[^>]*\bid\s*=`)
+	reScript  = regexp.MustCompile(`(?is)<script\b.*?</script>`)
 	reParts   = regexp.MustCompile(`(?s)<p>Its parts: (.*?)</p>`)
 	rePart    = regexp.MustCompile(`<b>([^<]+)</b>\s*(?:×(\d+))?\s*from level (\d+) \(([^()]*)\)`)
 	reTable   = regexp.MustCompile(`(?s)<table>(.*?)</table>`)
@@ -36,6 +41,9 @@ func Parse(page string) (*Data, error) {
 	secs := reSection.FindAllStringSubmatchIndex(page, -1)
 	if len(secs) == 0 {
 		return nil, fmt.Errorf("no craft sections found")
+	}
+	if n := len(reAnyH3ID.FindAllStringIndex(reScript.ReplaceAllString(page, ""), -1)); n != len(secs) {
+		return nil, fmt.Errorf("found %d headings with an id but could read only %d as crafts: a craft heading has changed", n, len(secs))
 	}
 	ids := map[string]int{}
 	for i, s := range secs {

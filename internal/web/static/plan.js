@@ -128,12 +128,13 @@ export function expand(idx, targets, { levels = {}, stock = {}, choices = {} } =
     node.crafts = Math.ceil(node.short / r.yield);
     node.made = node.crafts * r.yield;
     node.spare = node.made - node.short;
-    if (node.spare) add(spare, itemKey, node.spare);
     add(crafts, r.id, node.crafts);
     fee += r.fee * node.crafts;
     time += r.time * node.crafts;
     const sub = new Set(path).add(itemKey);
     node.children = r.inputs.map((inp) => visit(key(inp.item), inp.qty * node.crafts, sub, false));
+    // The spare exists only once the batch is made: its own inputs can't use it.
+    if (node.spare) add(spare, itemKey, node.spare);
     return node;
   }
 
@@ -249,14 +250,17 @@ export function xpFromBoard(boardXP, qty, bonus = 0) {
 // boardObservations turns the commission log ([{recipe, qty, boardXP, bonus,
 // atLevel, date}]) into XP readings, the latest per recipe, and lays the
 // readings from xp.json over them: a craft-window ("bench") reading always
-// wins, a saved board reading only if it's newer.
-export function boardObservations(entries, readings = {}) {
+// wins, a saved board reading only if it's newer. Readings are XP per craft,
+// as the craft window shows it, so a board's XP per piece is multiplied by
+// the recipe's yield (given idx).
+export function boardObservations(entries, readings = {}, idx = null) {
   const out = {};
   for (const e of entries || []) {
     if (!(e.boardXP > 0 && e.qty > 0 && e.atLevel > 0)) continue;
     const prev = out[e.recipe];
     if (prev && prev.date > (e.date || "")) continue;
-    out[e.recipe] = { xp: xpFromBoard(e.boardXP, e.qty, e.bonus || 0), atLevel: e.atLevel, source: "board", date: e.date || "" };
+    const y = idx?.recipes.get(e.recipe)?.yield || 1;
+    out[e.recipe] = { xp: xpFromBoard(e.boardXP, e.qty, e.bonus || 0) * y, atLevel: e.atLevel, source: "board", date: e.date || "" };
   }
   for (const [id, o] of Object.entries(readings)) {
     const b = out[id];
@@ -277,12 +281,14 @@ export function gameCost(idx, r, seen = new Set()) {
     if (!rs.length || seen.has(k)) { goods.set(k, (goods.get(k) || 0) + i.qty); continue; }
     const parts = rs.filter((x) => x.part);
     const sub = lowest(parts.length ? parts : rs);
-    const c = gameCost(idx, sub, new Set([...seen, k]));
-    const n = i.qty / (sub.yield || 1);
-    fee += c.fee * n;
-    for (const [g, q] of c.goods) goods.set(g, (goods.get(g) || 0) + q * n);
+    const c = gameCost(idx, sub, new Set([...seen, k])); // per piece of k
+    fee += c.fee * i.qty;
+    for (const [g, q] of c.goods) goods.set(g, (goods.get(g) || 0) + q * i.qty);
   }
-  return { fee, goods };
+  // One craft makes r.yield pieces.
+  const y = r.yield || 1;
+  for (const [g, q] of goods) goods.set(g, q / y);
+  return { fee: fee / y, goods };
 }
 
 // solve finds x minimising |A x - y|² + ridge Σ (x_i - prior_i)².
@@ -493,18 +499,28 @@ export const QUOTE_BASES = ["market", "buy"];
 
 export function quote(idx, cands, { levels = {}, choices = {}, sources = {}, margin = 0, basis = "market" } = {}) {
   const field = basis === "buy" ? "buy" : "market";
-  const items = new Map();
-  const ch = { ...choices };
+  const items = new Map(); // item key -> {key, name, qty}, for the letter
+  const byRecipe = new Map(); // recipe id -> qty
   for (const c of cands) {
     const r = idx.recipes.get(c.recipe);
     if (!r || !(c.qty > 0)) continue;
     const k = key(r.item);
-    ch[k] = r.id;
     const it = items.get(k) || { key: k, name: idx.items.get(k)?.name ?? r.item, qty: 0 };
     it.qty += c.qty;
     items.set(k, it);
+    byRecipe.set(r.id, (byRecipe.get(r.id) || 0) + c.qty);
   }
-  const p = expand(idx, [...items.values()].map((i) => ({ key: i.key, qty: i.qty })), { levels, choices: ch });
+  // Each recipe is expanded on its own, so two recipes for one item (say a
+  // hunting sword and its recipe 2) each keep their own inputs.
+  const buy = new Map();
+  let fee = 0;
+  for (const [id, qty] of byRecipe) {
+    const r = idx.recipes.get(id);
+    const p = expand(idx, [{ key: key(r.item), qty }], { levels, choices: { ...choices, [key(r.item)]: id } });
+    for (const [k, n] of p.buy) buy.set(k, (buy.get(k) || 0) + n);
+    fee += p.fee;
+  }
+  const p = { buy, fee };
   const bom = [...p.buy].map(([k, n]) => {
     const each = sources[k]?.[field] > 0 ? sources[k][field] : 0;
     return { key: k, name: idx.items.get(k)?.name ?? k, qty: n, each, gr: each * n };

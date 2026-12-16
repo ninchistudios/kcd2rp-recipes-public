@@ -90,6 +90,12 @@ func TestParseRejectsUnknownMarkup(t *testing.T) {
 	if _, err := Parse(page); err == nil {
 		t.Error("want an error for a parts entry that doesn't parse")
 	}
+	// A craft heading that changes must not merge that craft into the one
+	// before it.
+	page = strings.Replace(string(b), "<h3 id='brewing'>", `<h3 id="brewing">`, 1)
+	if _, err := Parse(page); err == nil {
+		t.Error("want an error for a craft heading that doesn't parse")
+	}
 }
 
 func TestItemOf(t *testing.T) {

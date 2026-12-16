@@ -199,6 +199,13 @@ test("a part is costed through its cheapest recipe, in fractions", () => {
   const c = gameCost(ix, rs[0]);
   assert.equal(c.fee, 14);
   assert.deepEqual([...c.goods], [["logs", 10], ["hides", 2.5]]);
+  // A piece of a recipe that makes several is that share of one craft.
+  assert.equal(gameCost(ix, rs[1]).fee, 0);
+  assert.deepEqual([...gameCost(ix, rs[1]).goods], [["hides", 0.5]]);
+  const wine = { ...R("brewing/wine", "brewing", 1, "wine", [[2, "grapes"]], 1), yield: 3 };
+  const w = gameCost(index({ recipes: [wine], items: [], crafts: [] }), wine);
+  near(w.fee, 1 / 3, 1e-9);
+  near(w.goods.get("grapes"), 2 / 3, 1e-9);
 });
 
 test("board XP becomes a reading; a bench reading always wins", () => {
@@ -212,6 +219,11 @@ test("board XP becomes a reading; a bench reading always wins", () => {
   // The latest board per recipe counts.
   const later = boardObservations([...boards, { ...boards[0], id: "c", boardXP: 99, date: "2026-12-13" }]);
   near(later["carpentry/rustic-table"].xp, 99 / 3.6, 1e-9);
+  // Readings are XP per craft: a board's XP per piece times the yield.
+  const wine = { ...R("brewing/wine", "brewing", 1, "wine", [[2, "grapes"]], 1), yield: 3 };
+  const wix = index({ recipes: [wine], items: [], crafts: [] });
+  const w = boardObservations([{ recipe: "brewing/wine", qty: 12, boardXP: 30, bonus: 0, atLevel: 1, date: "d" }], {}, wix);
+  near(w["brewing/wine"].xp, (30 / (12 * 0.25)) * 3, 1e-9);
 });
 
 test("missing sources and unknown XP are reported, and rank last", () => {

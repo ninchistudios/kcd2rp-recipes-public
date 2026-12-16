@@ -179,7 +179,8 @@ const state = loadState();
 let idx = null; // index of /api/data
 let flags = new Map(); // recipe id -> flag
 let notes = {}; // "recipe:<id>" | "item:<key>" -> {text, date}
-let xpObs = {}; // recipe id -> {xp, atLevel, source, date}
+let xpObs = {}; // recipe id -> {xp, atLevel, source, date}: xp.json
+let seenObs = {}; // xpObs merged with the commission boards' readings
 let boardLog = []; // commission board figures entered: data/commissions.json
 let model = null; // xpModel over xpObs and the board log
 let trips = []; // gathering trips: data/gathering.json
@@ -412,7 +413,7 @@ function recipeCard(r, { removed = false, showItem = false } = {}) {
 // you're above its level.
 function xpBadge(r) {
   const e = model.own(r);
-  const seen = xpObs[r.id];
+  const seen = seenObs[r.id];
   if (e.xp == null) return h("span", { class: "xp unknown", title: "No XP seen in this or any craft yet" }, "XP ?");
   const title = e.basis === "seen"
     ? `Seen in game: ${seen.xp} XP at level ${seen.atLevel} (${seen.source}, ${seen.date})`
@@ -569,13 +570,20 @@ async function putXP(recipe, xp, atLevel, source = "bench") {
 
 function setXP(data) {
   xpObs = data.xp;
-  model = xpModel(idx, boardObservations(boardLog, xpObs));
+  buildXPModel();
 }
 
 function setBoardLog(data) {
   boardLog = data.entries;
-  model = xpModel(idx, boardObservations(boardLog, xpObs));
+  buildXPModel();
   payCache = null;
+}
+
+// buildXPModel merges the bench readings with what the boards show; seenObs
+// keeps the merged readings for the XP badge's tooltip.
+function buildXPModel() {
+  seenObs = boardObservations(boardLog, xpObs, idx);
+  model = xpModel(idx, seenObs);
 }
 
 // The pay model depends on the board log and the vendor prices; refit only
@@ -1657,7 +1665,8 @@ function addStock(k, n) {
 // part of the rate. What was gathered goes on hand.
 function stopTrip(id) {
   const t = trips.find((x) => x.id === id);
-  if (!t) return;
+  // Already logged: a double-click mustn't add the goods twice.
+  if (!t || t.status === "done") return;
   const counts = Object.fromEntries(tripGoods(t).map((k) => [k, t.counts?.[k] || 0]));
   for (const [k, n] of Object.entries(counts)) addStock(k, n);
   patchTrip(id, (c) => ({ ...pausedNow(c), status: "done", ended: Date.now(), counts }));

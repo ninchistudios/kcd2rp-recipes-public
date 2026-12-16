@@ -105,15 +105,35 @@ func TestBuildErrors(t *testing.T) {
 	d := mustParse(t)
 	iron := wikiCopy(t, d, "smithing/iron")
 	for name, js := range map[string]string{
-		"typo in set":     `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"feee":2}}]}`,
-		"craft in set":    `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"craft":"armouring"}}]}`,
-		"no wiki copy":    `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","set":{"fee":2}}]}`,
-		"no reason":       `{"overrides":[{"id":"smithing/iron","date":"d","wiki":` + iron + `,"set":{"fee":2}}]}`,
-		"two operations":  `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"fee":2},"remove":true}]}`,
-		"two on a recipe": `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"fee":2}},{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"remove":true}]}`,
+		"typo in set":       `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"feee":2}}]}`,
+		"craft in set":      `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"craft":"armouring"}}]}`,
+		"no wiki copy":      `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","set":{"fee":2}}]}`,
+		"no reason":         `{"overrides":[{"id":"smithing/iron","date":"d","wiki":` + iron + `,"set":{"fee":2}}]}`,
+		"two operations":    `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"fee":2},"remove":true}]}`,
+		"two on a recipe":   `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"fee":2}},{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"remove":true}]}`,
+		"yield 0 in set":    `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"yield":0}}]}`,
+		"yield null in set": `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"yield":null}}]}`,
+		"negative yield":    `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"yield":-1}}]}`,
+		"qty 0 input":       `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":` + iron + `,"set":{"inputs":[{"item":"coal","qty":0}]}}]}`,
+		"added yield -1":    `{"overrides":[{"add":{"id":"x/y","craft":"x","item":"Y","level":1,"yield":-1},"reason":"r","date":"d"}]}`,
+		"added level -2":    `{"overrides":[{"add":{"id":"x/y","craft":"x","item":"Y","level":-2,"yield":1},"reason":"r","date":"d"}]}`,
 	} {
 		if _, err := Build(d, overrides(t, js)); err == nil {
 			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
+func TestBuildNullInputs(t *testing.T) {
+	d := mustParse(t)
+	iron := wikiCopy(t, d, "smithing/iron")
+	v, err := Build(d, overrides(t, `{"overrides":[{"id":"smithing/iron","reason":"r","date":"d","wiki":`+iron+`,"set":{"inputs":null}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range v.Recipes {
+		if r.ID == "smithing/iron" && r.Inputs == nil {
+			t.Error("inputs set to null should become an empty list, not null")
 		}
 	}
 }

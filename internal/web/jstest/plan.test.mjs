@@ -108,6 +108,16 @@ test("a cycle is cut by buying the repeated item", () => {
   assert.deepEqual(obj(p.buy), { a: 1 });
 });
 
+test("a batch's spare can't feed its own inputs", () => {
+  // Two "seed" from one: making one still needs a seed bought to start.
+  const rs = [R("x/seed", "smithing", 1, "seed", 2, [[1, "seed"]])];
+  const ix = index({ recipes: rs, items: itemsOf(rs), crafts: [] });
+  const p = expand(ix, [{ key: "seed", qty: 1 }]);
+  assert.deepEqual(obj(p.buy), { seed: 1 });
+  assert.equal(p.roots[0].children[0].fromSpare, 0);
+  assert.deepEqual(obj(p.spare), { seed: 1 });
+});
+
 test("unknown items and zero quantities", () => {
   const p = expand(idx, [{ key: "nothing", qty: 2 }, { key: "sword", qty: 0 }]);
   assert.equal(p.roots.length, 1);
