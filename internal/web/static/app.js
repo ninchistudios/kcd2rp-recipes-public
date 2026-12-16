@@ -1911,7 +1911,9 @@ function render() {
       el.focus({ preventScroll: true });
       if (typing && sameView) {
         el.value = typing.value;
-        try { el.setSelectionRange(typing.start, typing.end); } catch { /* not a text field */ }
+        // Number fields have no caret position to restore; the browser
+        // leaves it at the end of the restored text.
+        if (typing.start != null) try { el.setSelectionRange(typing.start, typing.end); } catch { /* not a text field */ }
       } else el.select?.();
     }
   }

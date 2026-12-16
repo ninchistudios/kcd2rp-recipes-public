@@ -29,7 +29,7 @@ jobs:
         run: |
           go vet ./...
           go test ./...
-          node --test internal/web/jstest/
+          node --test internal/web/jstest/*.test.mjs
 
       - name: Build
         env:

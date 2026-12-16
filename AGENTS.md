@@ -23,7 +23,8 @@ upstream. Help the user change their own copy if they want something new.
   tag, also attached to each release as "Source code".
 - **A source checkout:** the Go code as below. Needs Go 1.25 or later. Run
   with `go run .`, test with `go test ./...` and
-  `node --test internal/web/jstest/` (Node 20.19 or later, no packages).
+  `node --test internal/web/jstest/*.test.mjs` (Node 22 or later, no packages;
+  Node expands the pattern itself, so it works in any shell).
 
 ## Commands
 
