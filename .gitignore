@@ -1,0 +1,11 @@
+# Your own data: recipes fetched from the wiki, your notes, readings, trips
+# and corrections. Each user builds their own.
+data/
+
+# Built programs and release archives
+*.exe
+/kcd2rp-recipes
+dist/
+
+# Local experiments
+scratch/
